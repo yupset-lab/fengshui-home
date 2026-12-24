@@ -18,10 +18,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
-      - name: Install Android SDK packages
-        run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+        with:
+          # Do not install the legacy "tools" package (removed from the SDK repository).
+          packages: "platforms;android-34 build-tools;34.0.0"
+          accept-android-sdk-licenses: true
       - name: Run unit tests
         run: python3 -m unittest discover -s server/tests -v
       - name: Build APK
