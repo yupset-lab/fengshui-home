@@ -1,0 +1,30 @@
+# runtime data & logs (never commit real home recordings / transcripts / reports)
+data/
+logs/
+
+# signing keys: keep the public dev key for reproducible/upgradable release APKs, ignore any other key
+android/keystore/*
+!android/keystore/debug.jks
+
+# local secrets & per-machine config
+.env
+.env.*
+!.env.example
+models/
+*.local
+
+# android build outputs & local toolchain
+android/build/
+android/local.properties
+.gradle/
+
+# python & editors
+.venv/
+server/.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+.idea/
+.vscode/
