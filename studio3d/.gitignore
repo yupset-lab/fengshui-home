@@ -1,0 +1,8 @@
+# runtime data (real home videos, models, logs) — never commit
+.venv/
+data/
+logs/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store

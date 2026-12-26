@@ -1,0 +1,23 @@
+# Studio3D user unit — copy to ~/.config/systemd/user/studio3d.service and
+# replace /path/to/fengshui with the absolute path of this repository.
+# Logs are appended to the file below (make sure the logs/ directory exists).
+[Unit]
+Description=Studio3D - video-to-Blender modelling studio (port 8791)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/path/to/fengshui/studio3d
+Environment=STUDIO3D_HOST=0.0.0.0
+Environment=STUDIO3D_PORT=8791
+Environment=STUDIO3D_MODEL=opencode-go/deepseek-v4.1-flash
+# Include the directory where `opencode` (and Blender) live if they are outside /usr/bin.
+Environment=PATH=%h/.local/bin:%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/path/to/fengshui/studio3d/start.sh
+Restart=on-failure
+RestartSec=4
+StandardOutput=append:/path/to/fengshui/studio3d/logs/studio3d.log
+StandardError=append:/path/to/fengshui/studio3d/logs/studio3d.log
+
+[Install]
+WantedBy=default.target

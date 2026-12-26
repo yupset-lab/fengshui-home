@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4eee3" />
+  <title>陪你看宅 · 3D 工作室</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/static/vendor/three/three.module.js",
+        "three/addons/": "/static/vendor/three/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#/" aria-label="陪你看宅 3D 工作室 首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M12 2.6 21 7.4v9.2L12 21.4 3 16.6V7.4L12 2.6Z"/>
+            <path d="M3 7.4 12 12.2l9-4.8M12 12.2v9.2"/>
+            <path d="M7.6 4.9 16.5 9.7"/>
+          </svg>
+        </span>
+        <span class="brand-text"><b>陪你看宅</b><small>3D 工作室</small></span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#/" data-nav="projects">项目</a>
+        <a href="#/jobs" data-nav="jobs">建模任务</a>
+        <a href="#/guide" data-nav="guide">拍摄指南</a>
+      </nav>
+      <span class="topbar-spacer"></span>
+      <span class="health-pill" id="health-pill" title="正在检查服务状态"><i></i><span id="health-label">连接中…</span></span>
+    </div>
+  </header>
+
+  <main id="app">
+    <div class="wrap"><div class="loading"><span class="spinner"></span>正在打开 3D 工作室…</div></div>
+  </main>
+
+  <footer class="footer">
+    <span>陪你看宅 · 3D 工作室 — 本地运行，视频与模型只保存在这台电脑上。</span>
+    <span>建模：Blender 5 + blender-anything · Agent：OpenCode · 查看器：three.js</span>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <noscript>
+    <div class="wrap"><div class="empty"><h3>需要启用 JavaScript</h3><p>3D 工作室使用 JavaScript 加载 three.js 查看器，请在浏览器中启用后刷新。</p></div></div>
+  </noscript>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

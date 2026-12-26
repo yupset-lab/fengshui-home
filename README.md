@@ -3,6 +3,7 @@
 > 拿着手机在家里走一圈，一边拍一边说；AI 看完画面、听完解说，给出一份带时间戳证据的《看宅报告》。
 > 报告风格三选一：**现代派（形势派 + 现代居住常识）／八宅／玄空飞星排盘**。
 > Android 原生 App + 自托管 Python 分析服务；视频与语音默认只保存在你自己的机器上。
+> 另附 **3D 工作室（`studio3d/`，端口 8791）**：把分区走拍视频用 Blender + 建模 Agent 重建成真实尺度的 3D 模型（GLB / `.blend`），在浏览器里对齐并拼成整套客厅与旋转楼梯。详见 [studio3d/README.md](studio3d/README.md)。
 
 [功能](#功能) · [报告风格](#报告风格) · [架构](#架构) · [快速开始](#快速开始) · [配置](#配置) · [接口](#接口) · [隐私](PRIVACY.md) · [发布流程](RELEASING.md) · [更新记录](CHANGELOG.md)
 
@@ -20,6 +21,7 @@
 - **换风格重看**：报告页右上角“换风格”，复用服务端已保存的视频、转写和画面观察缓存，不重拍、不重复转写与抽帧，只重新排盘与综合。
 - **图文报告**：亮点、可留意之处、房间笔记、下次补看、今日小事、证据截图（对应视频时间点）、语音转写原文；八宅/飞星报告附带九宫排盘图。
 - **看宅记录**：手机本地保存历史报告入口，带风格标签。
+- **3D 工作室（`studio3d/`，实验功能 v0.1.0）**：上传分区走拍视频（一楼客厅 / 二楼客厅 / 旋转楼梯…），OpenCode Agent 用 blender-anything 技能在 Blender 5 里按真实尺度建模，导出 `.glb` / `.blend` / 渲染对比 / 证据表；网页 three.js 查看器旋转查看、按 X/Y/Z/朝向对齐分区，一键合并成整体 GLB。详见 [studio3d/README.md](studio3d/README.md)。
 
 已在 **HarmonyOS 4.2（Android 12）真机**上完成：录制 → 上传 → 生成 → 换风格 → 设置服务器地址 的全流程验证；其它 Android 版本尚未系统测试。
 
@@ -80,7 +82,7 @@ server/app.py（HTTP + 单 worker 队列）
 │       ├── CompassView.java     # 首页罗盘装饰（静态绘图，非传感器）
 │       ├── AspectSurfaceView.java
 │       └── Ui.java
-├── server/                      # 自托管分析服务（Python 3.12）
+├── server/                      # 自托管分析服务（Python 3.12，8790）
 │   ├── app.py                   # HTTP 接口 + 上传 + 任务队列 + 状态
 │   ├── pipeline.py              # 抽帧/转写/分段观察/综合/证据截图/缓存复用
 │   ├── fengshui_calc.py         # 确定性排盘：八宅大游年 + 玄空飞星下卦
@@ -92,6 +94,14 @@ server/app.py（HTTP + 单 worker 队列）
 │   ├── requirements.txt
 │   ├── start.sh
 │   └── tests/test_fengshui_calc.py
+├── studio3d/                    # 3D 工作室：视频 → Blender 建模 → three.js 查看/拼装（8791）
+│   ├── app.py · pipeline.py · prompts.py · store.py · config.py · start.sh
+│   ├── tools/export_glb.py · tools/assemble_glb.py
+│   ├── static/                  # 原生 JS 工作室页面 + 本地 three.js r180
+│   ├── vendor/blender-anything/ # blender-anything 技能精简副本（MIT）
+│   ├── tests/                   # 替身 Agent + API/拼装端到端测试
+│   ├── studio3d.service.example
+│   └── README.md                # 3D 工作室架构、接口与使用说明
 ├── .github/workflows/           # CI（测试 + 构建 APK）与 tag 自动发布 Release
 ├── .env.example                 # 配置模板（不要提交真实 .env）
 ├── PRIVACY.md · SECURITY.md · RELEASING.md · CHANGELOG.md
@@ -157,6 +167,21 @@ adb install -r -g android/build/paikan-v0.2.0.apk
 2. 点圆形录制按钮开始，拿着手机慢慢走，镜头朝前；每到一处说清“这是哪里、朝哪个方向、看到什么”（窗、床、灶、镜、横梁、杂物、楼梯等）。
 3. 再点一下停止 → 回放页可回放/重拍，在“报告风格”里选现代派 / 八宅 / 玄空飞星（八宅选房屋坐向；玄空选 24 山坐向与建造/大修元运）。
 4. 点“生成看宅报告”，等待数十秒到数分钟，报告自动打开；右上角“换风格”可用同一段视频生成另一种风格的报告。
+
+### 4. 3D 工作室（可选，`studio3d/`，端口 8791）
+
+在 y-omar 上另起一个服务，把各分区走拍视频重建为真实尺度的 3D 模型并在浏览器里拼装：
+
+```bash
+cd studio3d
+uv venv .venv --python 3.12
+uv pip install --python .venv "numpy>=1.24" "scipy>=1.10" "pillow>=10"
+# 另需：Blender 5（blender 在 PATH）、OpenCode CLI（已登录，默认 opencode-go/deepseek-v4.1-flash）
+./start.sh                      # http://<y-omar>:8791/
+# 或安装用户服务：cp studio3d/studio3d.service.example ~/.config/systemd/user/studio3d.service
+```
+
+使用流程：新建项目（默认层高 2.55 m）→ 添加分区视频（一楼客厅 / 二楼客厅 / 旋转楼梯）→ 等 Agent 建模 → 在项目里调 X/Y/Z/朝向 → 生成并下载合并 GLB。完整说明、接口、已知限制见 [studio3d/README.md](studio3d/README.md)。目前手机端仍用浏览器访问；Android App 的 3D 入口是后续工作。
 
 ---
 

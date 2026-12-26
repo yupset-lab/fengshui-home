@@ -18,6 +18,18 @@ jobs:
       - name: Syntax check
         run: python -m py_compile server/*.py
 
+  studio3d-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ffmpeg (no model/Blender needed; GLB merge test is skipped without Blender)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Studio3D API / queue / fake-agent tests
+        run: python -m unittest discover -s studio3d/tests -p 'test_*.py' -v
+
   android-apk:
     runs-on: ubuntu-latest
     steps:
