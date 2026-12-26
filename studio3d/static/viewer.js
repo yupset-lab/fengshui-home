@@ -14,6 +14,7 @@ export class ModelViewer {
     this.disposed = false;
     this.models = [];
     this.box = null;
+    this.wallMeshes = [];
     this.loadToken = 0;
     this.resizeObserver = null;
     this.lastFit = 1;
@@ -95,6 +96,7 @@ export class ModelViewer {
       if (this.disposed) return;
       this._raf = requestAnimationFrame(this._animate);
       this.controls.update();
+      this.updateCutaway();
       this.renderer.render(this.scene, this.camera);
     };
     this._raf = requestAnimationFrame(this._animate);
@@ -171,26 +173,39 @@ export class ModelViewer {
         // outward (floors/ceilings/furniture point inward/outward as expected).
         // If glTF's default double-sided materials are shown as-is, a room is an
         // opaque box from outside. To get a dollhouse cutaway:
-        //   - wall meshes -> BackSide (near walls vanish from outside, interior
-        //     faces show; the same wall is still visible from inside the room)
-        //   - everything else -> FrontSide (floors visible from above, ceilings
-        //     hidden from above, boxes render normally)
-        // Walls are detected by name ("Wall ...", "wall_*", "墙"), which is the
-        // naming convention required in the modelling workspace.
+        //   - wall meshes -> BackSide, and dynamically hidden when they are on
+        //     the camera's near side (works for both single quads and thick
+        //     solidified walls, so near walls vanish from outside while the far
+        //     walls show their interior faces)
+        //   - ceilings -> hidden from the cutaway view (open-top dollhouse)
+        //   - exterior scenery (sky / skyline blocks) -> hidden by name
+        //   - everything else -> FrontSide (floors from above, furniture)
+        // Walls are detected by name ("Wall ...", "wall_*", "墙") and size
+        // (small things like "wall switch" stay normal furniture-like meshes).
         if (this.cutaway !== false) {
           const wallRe = /wall|墙/i;
-          // Optional exterior scenery (sky backdrop / skyline blocks) is outside
-          // the house and blocks the cutaway view from above; hide it by name.
+          const ceilingRe = /(^|[_\s-])ceiling([_\s-]|$)|屋顶|天花/i;
           // GLTFLoader replaces spaces in node names with underscores
           // ("Sky backdrop" -> "Sky_backdrop"), so allow space/_/- separators.
-          const exteriorRe = /^(sky(?:$|[_\s-])|skybox|sky[_\s-]?backdrop|distant[_\s-]?building|skyline|cityscape|天空|远景|楼群|窗外)/i;
+          const exteriorRe = /^(sky(?:$|[_\s-])|skybox|sky[_\s-]?backdrop|outside|backdrop|distant[_\s-]?building|skyline|city[_\s-]?scape|city[_\s-]?backdrop|天空|远景|楼群|窗外)/i;
+          const wallCandidates = [];
           gltf.scene.traverse((child) => {
             if (!child.isMesh) return;
-            if (exteriorRe.test((child.name || '').trim())) {
+            const nm = (child.name || '').trim();
+            if (exteriorRe.test(nm)) {
               child.visible = false;
               return;
             }
-            const wallLike = wallRe.test(child.name || '') || wallRe.test(child.parent?.name || '');
+            if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+            const bb = child.geometry.boundingBox;
+            const sz = new THREE.Vector3();
+            if (bb) bb.getSize(sz);
+            const big = Math.max(sz.x, sz.y, sz.z) > 1.0;
+            if (ceilingRe.test(nm)) {
+              child.visible = false;
+              return;
+            }
+            const wallLike = big && (wallRe.test(nm) || wallRe.test(child.parent?.name || ''));
             const srcMats = Array.isArray(child.material) ? child.material : [child.material];
             const outMats = [];
             for (const mat of srcMats) {
@@ -207,7 +222,9 @@ export class ModelViewer {
               }
             }
             child.material = Array.isArray(child.material) ? outMats : outMats[0];
+            if (wallLike && big) wallCandidates.push(child);
           });
+          gltf.scene.userData.wallCandidates = wallCandidates;
         }
         group.add(gltf.scene);
         groups.push({ group, model: m });
@@ -219,9 +236,30 @@ export class ModelViewer {
       for (const g of groups) this.disposeObject(g.group);
       return errors;
     }
+    this.wallMeshes = [];
     for (const g of groups) {
       this.modelRoot.add(g.group);
       this.models.push(g.group);
+    }
+    this.modelRoot.updateMatrixWorld(true);
+    // Per-part room center + wall offsets for dynamic near-wall cutaway.
+    for (const g of groups) {
+      const gbox = this.boxOfObject(g.group);
+      if (gbox.isEmpty()) continue;
+      const center = new THREE.Vector3();
+      const size = new THREE.Vector3();
+      gbox.getCenter(center);
+      gbox.getSize(size);
+      const radius = Math.max(size.length() / 2, 0.5);
+      const cands = g.group.children[0]?.userData?.wallCandidates
+        || g.group.getObjectByName('Scene')?.userData?.wallCandidates || [];
+      for (const mesh of cands) {
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        const wb = new THREE.Box3().copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+        const wc = new THREE.Vector3();
+        wb.getCenter(wc);
+        this.wallMeshes.push({ mesh, center, radius, offset: wc.sub(center) });
+      }
     }
     this.box = this.computeVisibleBox();
     if (this.box.isEmpty()) {
@@ -237,21 +275,45 @@ export class ModelViewer {
 
   /** Bounding box of rendered meshes only (three's Box3.setFromObject also
    * counts hidden exterior scenery, which would zoom the cutaway out too far). */
-  computeVisibleBox() {
-    this.modelRoot.updateMatrixWorld(true);
+  boxOfObject(root) {
     const box = new THREE.Box3();
     const tmp = new THREE.Box3();
-    this.modelRoot.traverse((obj) => {
+    root.traverse((obj) => {
       if (!obj.isMesh || !obj.visible) return;
-      for (let p = obj.parent; p && p !== this.modelRoot; p = p.parent) {
-        if (!p.visible) return;
+      // skip hidden ancestors (but allow the root itself)
+      let hidden = false;
+      for (let p = obj.parent; p; p = p.parent) {
+        if (!p.visible) { hidden = true; break; }
+        if (p === root) break;
       }
+      if (hidden) return;
       if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
       if (!obj.geometry.boundingBox) return;
       tmp.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
       box.union(tmp);
     });
     return box;
+  }
+
+  computeVisibleBox() {
+    this.modelRoot.updateMatrixWorld(true);
+    return this.boxOfObject(this.modelRoot);
+  }
+
+  /** Hide walls that sit on the camera's side of their room, so thick or thin
+   * near walls never block the dollhouse view. Far walls keep showing their
+   * interior faces (materials use BackSide). Called every frame; cheap. */
+  updateCutaway() {
+    if (this.cutaway === false || !this.wallMeshes.length) return;
+    if (!this._camDir) this._camDir = new THREE.Vector3();
+    for (const e of this.wallMeshes) {
+      this._camDir.copy(this.camera.position).sub(e.center);
+      const dist = this._camDir.length();
+      if (dist < 1e-6) continue;
+      this._camDir.multiplyScalar(1 / dist);
+      const toward = e.offset.dot(this._camDir) / e.radius;
+      e.mesh.visible = toward < 0.12;
+    }
   }
 
   updateGrid() {

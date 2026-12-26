@@ -375,7 +375,7 @@ def _normalize_result(job: dict, raw: object, warnings: list[str]) -> dict:
     frames = res.get("camera_frames")
     res["camera_frames"] = [f for f in frames[:80] if isinstance(f, (int, float))] if isinstance(frames, list) else []
     res["median_reprojection_px"] = res.get("median_reprojection_px") if isinstance(res.get("median_reprojection_px"), (int, float)) else None
-    res["solved_frames"] = str(res.get("solved_frames") or "")[:40]
+    res["solved_frames"] = str(res.get("solved_frames") or "")[:200]
     q = str(res.get("quality") or "fair").lower()
     res["quality"] = q if q in ("good", "fair", "rough") else "fair"
     return res
